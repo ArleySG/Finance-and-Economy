@@ -1,29 +1,20 @@
 
 package data
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.{
-  Files,
-  Path,
-  StandardCopyOption,
-  AtomicMoveNotSupportedException,
-  LinkOption
-}
-import java.nio.file.attribute.PosixFilePermission
+import sysop.ConfigOP.{output, properties}
 
+import java.nio.charset.StandardCharsets
+import java.nio.file.{AtomicMoveNotSupportedException, Files, LinkOption, Path, StandardCopyOption}
+import java.nio.file.attribute.PosixFilePermission
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Properties
-
 import javax.crypto.{Cipher, SecretKeyFactory}
 import javax.crypto.spec.{GCMParameterSpec, PBEKeySpec, SecretKeySpec}
-
 import scala.util.control.NonFatal
 
 object DataUser:
-
-  private val keyFile: Path =
-    Path.of("config", "aes-master.properties").toAbsolutePath.normalize()
+  private val keyFile: Path = Path.of("config", "aes-master.properties").toAbsolutePath.normalize()
 
   private val random = new SecureRandom()
 
@@ -33,22 +24,20 @@ object DataUser:
   private val saltSize = 16
   private val tagSize = 128
 
-  private val keyAad =
-    "FinanceAndEconomy-AES-Key-v1"
+  private val keyAad = "FinanceAndEconomy-AES-Key-v1"
 
   @volatile private var dataKey: Array[Byte] = null
 
-  def isUnlocked: Boolean =
-    synchronized {
+  def isUnlocked: Boolean = synchronized {
       dataKey != null
-    }
+  }
 
   def createKeyStore(passphrase: Array[Char]): Unit = synchronized {
 
     validatePassphrase(passphrase)
 
     if Files.exists(keyFile, LinkOption.NOFOLLOW_LINKS) then
-    throw new IllegalStateException("Key store already exists.")
+      throw new IllegalStateException("Key store already exists.")
 
     Files.createDirectories(keyFile.getParent)
 
@@ -63,37 +52,37 @@ object DataUser:
     val derived = deriveKey(passphrase, salt)
 
     try
-    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
-    cipher.init(
-      Cipher.ENCRYPT_MODE,
-      new SecretKeySpec(derived, "AES"),
-      new GCMParameterSpec(tagSize, nonce)
-    )
+      cipher.init(
+        Cipher.ENCRYPT_MODE,
+        new SecretKeySpec(derived, "AES"),
+        new GCMParameterSpec(tagSize, nonce)
+      )
 
-    cipher.updateAAD(keyAad.getBytes(StandardCharsets.UTF_8))
+      cipher.updateAAD(keyAad.getBytes(StandardCharsets.UTF_8))
 
-    val encryptedKey = cipher.doFinal(key)
+      val encryptedKey = cipher.doFinal(key)
 
-    val properties = new Properties()
+      val properties = new Properties()
 
-    properties.setProperty("version", "1")
-    properties.setProperty("iterations", iterations.toString)
-    properties.setProperty("salt", encode(salt))
-    properties.setProperty("nonce", encode(nonce))
-    properties.setProperty("key", encode(encryptedKey))
+      properties.setProperty("version", "1")
+      properties.setProperty("iterations", iterations.toString)
+      properties.setProperty("salt", encode(salt))
+      properties.setProperty("nonce", encode(nonce))
+      properties.setProperty("key", encode(encryptedKey))
 
-    saveKeyFile(properties)
+      saveKeyFile(properties)
 
-    dataKey = key.clone()
+      dataKey = key.clone()
 
     catch
-    case NonFatal(ex) =>
-      java.util.Arrays.fill(key, 0.toByte)
-      throw ex
+      case NonFatal(ex) =>
+        java.util.Arrays.fill(key, 0.toByte)
+          throw ex
 
     finally
-    java.util.Arrays.fill(derived, 0.toByte)
+      java.util.Arrays.fill(derived, 0.toByte)
   }
 
   def unlock(passphrase: Array[Char]): Unit = synchronized {
@@ -103,23 +92,25 @@ object DataUser:
     validatePassphrase(passphrase)
 
     if !Files.exists(keyFile) then
-    throw new IllegalStateException("AES key store does not exist.")
+      throw new IllegalStateException("AES key store does not exist.")
 
     val properties = new Properties()
 
     val input = Files.newInputStream(keyFile)
 
-    try properties.load(input)
-    finally input.close()
+    try 
+      properties.load(input)
+    finally 
+      input.close()
 
     if properties.getProperty("version") != "1" then
-    throw new SecurityException("Unsupported key store version.")
+      throw new SecurityException("Unsupported key store version.")
 
     val storedIterations =
       properties.getProperty("iterations").toInt
 
     if storedIterations < 100000 || storedIterations > 2000000 then
-    throw new SecurityException("Invalid key derivation settings.")
+      throw new SecurityException("Invalid key derivation settings.")
 
     val salt = decode(properties.getProperty("salt"))
     val nonce = decode(properties.getProperty("nonce"))
@@ -128,34 +119,34 @@ object DataUser:
     if salt.length != saltSize ||
       nonce.length != nonceSize ||
       encryptedKey.length != 48 then
-    throw new SecurityException("Invalid key store data.")
+      throw new SecurityException("Invalid key store data.")
 
     val derived = deriveKey(passphrase, salt, storedIterations)
 
     try
-    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
-    cipher.init(
-      Cipher.DECRYPT_MODE,
-      new SecretKeySpec(derived, "AES"),
-      new GCMParameterSpec(tagSize, nonce)
-    )
+      cipher.init(
+        Cipher.DECRYPT_MODE,
+        new SecretKeySpec(derived, "AES"),
+        new GCMParameterSpec(tagSize, nonce)
+      )
 
-    cipher.updateAAD(keyAad.getBytes(StandardCharsets.UTF_8))
+      cipher.updateAAD(keyAad.getBytes(StandardCharsets.UTF_8))
 
-    val key = cipher.doFinal(encryptedKey)
+      val key = cipher.doFinal(encryptedKey)
 
-    if key.length != 32 then
-    throw new SecurityException("Invalid AES-256 key.")
+      if key.length != 32 then
+        throw new SecurityException("Invalid AES-256 key.")
 
-    dataKey = key
+      dataKey = key
 
     catch
-    case _: javax.crypto.AEADBadTagException =>
-      throw new SecurityException("Invalid master password or damaged key store.")
+      case _: javax.crypto.AEADBadTagException =>
+        throw new SecurityException("Invalid master password or damaged key store.")
 
     finally
-    java.util.Arrays.fill(derived, 0.toByte)
+      java.util.Arrays.fill(derived, 0.toByte)
   }
 
   def encryptText(value: String, context: String): String = synchronized {
@@ -189,7 +180,7 @@ object DataUser:
     val bytes = decode(value)
 
     if bytes.length < nonceSize + 16 then
-    throw new SecurityException("Invalid encrypted data.")
+      throw new SecurityException("Invalid encrypted data.")
 
     val nonce = bytes.take(nonceSize)
     val encrypted = bytes.drop(nonceSize)
@@ -219,13 +210,13 @@ object DataUser:
 
   private def requireUnlocked(): Unit =
     if dataKey == null then
-  throw new IllegalStateException("AES key store is locked.")
+      throw new IllegalStateException("AES key store is locked.")
 
   private def validatePassphrase(passphrase: Array[Char]): Unit =
     if passphrase == null || passphrase.length < 12 then
-  throw new IllegalArgumentException(
-    "Master password must contain at least 12 characters."
-  )
+      throw new IllegalArgumentException(
+        "Master password must contain at least 12 characters."
+      )
 
   private def deriveKey(
                          passphrase: Array[Char],
@@ -233,67 +224,69 @@ object DataUser:
                          count: Int = iterations
                        ): Array[Byte] =
 
-  val spec = new PBEKeySpec(
-    passphrase,
-    salt,
-    count,
-    keySize
-  )
+    val spec = new PBEKeySpec(
+      passphrase,
+      salt,
+      count,
+      keySize
+    )
 
-  try
-    SecretKeyFactory
-      .getInstance("PBKDF2WithHmacSHA256")
-      .generateSecret(spec)
-      .getEncoded
-  finally
-    spec.clearPassword()
+    try
+      SecretKeyFactory
+        .getInstance("PBKDF2WithHmacSHA256")
+        .generateSecret(spec)
+        .getEncoded
+    finally
+      spec.clearPassword()
 
   private def saveKeyFile(properties: Properties): Unit =
+    val temporary = Files.createTempFile(
+      keyFile.getParent,
+      "aes-key-",
+      ".tmp"
+    )
 
-  val temporary = Files.createTempFile(
-    keyFile.getParent,
-    "aes-key-",
-    ".tmp"
-  )
+    try
+      val output = Files.newOutputStream(temporary)
+      
+    try 
+      properties.store(output, "Finance and Economy protected AES key")
+    finally 
+      output.close()
 
-  try
-  val output = Files.newOutputStream(temporary)
-
-  try properties.store(output, "Finance and Economy protected AES key")
-  finally output.close()
-
-  try
-    Files.setPosixFilePermissions(
-      temporary,
-      java.util.Set.of(
-        PosixFilePermission.OWNER_READ,
-        PosixFilePermission.OWNER_WRITE
+    try
+      Files.setPosixFilePermissions(
+        temporary,
+        java.util.Set.of(
+          PosixFilePermission.OWNER_READ,
+          PosixFilePermission.OWNER_WRITE
+        )
       )
-    )
-  catch
-  case _: UnsupportedOperationException => ()
+    catch
+      case _: UnsupportedOperationException => ()
 
-  try
-    Files.move(
-      temporary,
-      keyFile,
-      StandardCopyOption.ATOMIC_MOVE
-    )
-  catch
-  case _: AtomicMoveNotSupportedException =>
-    Files.move(temporary, keyFile)
+    try
+      Files.move(
+        temporary,
+        keyFile,
+        StandardCopyOption.ATOMIC_MOVE
+      )
+    catch
+      case _: AtomicMoveNotSupportedException =>
+        Files.move(temporary, keyFile)
 
-  finally
-  Files.deleteIfExists(temporary)
+    finally
+      Files.deleteIfExists(temporary)
 
   private def encode(bytes: Array[Byte]): String =
     Base64.getEncoder.encodeToString(bytes)
 
   private def decode(value: String): Array[Byte] =
-    if value == null then
-  throw new SecurityException("Missing key store value.")
+    if value == null then 
+      throw new SecurityException("Missing key store value.")
 
-  try Base64.getDecoder.decode(value)
-  catch
-  case _: IllegalArgumentException =>
-  throw new SecurityException("Invalid key store encoding.")
+    try 
+      Base64.getDecoder.decode(value)
+    catch
+      case _: IllegalArgumentException =>
+        throw new SecurityException("Invalid key store encoding.")

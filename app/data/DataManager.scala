@@ -1,8 +1,8 @@
 
 package data
 
-import sysop.{DebT, FileManager}
-import info.Analysis
+import sysop.FileManager
+import info.{Analysis, DebT}
 
 import java.nio.file.Files
 import java.sql.{Connection, DriverManager, PreparedStatement, ResultSet}
@@ -32,33 +32,33 @@ object DataManager:
 
   def initialize(): Unit = synchronized {
 
-    if initialized then return
+    if initialized then 
+      return
 
     try
       Files.createDirectories(databaseFile.getParent)
 
-    Class.forName("org.sqlite.JDBC")
+      Class.forName("org.sqlite.JDBC")
 
-    withConnection { connection =>
+      withConnection { connection =>
+        val statement = connection.createStatement()
 
-      val statement = connection.createStatement()
+        try
+          statement.execute("PRAGMA journal_mode=WAL")
+          statement.execute("PRAGMA synchronous=FULL")
 
-      try
-        statement.execute("PRAGMA journal_mode=WAL")
-      statement.execute("PRAGMA synchronous=FULL")
-
-      statement.execute(
-        """
+          statement.execute(
+            """
               CREATE TABLE IF NOT EXISTS user_profile (
                 username TEXT PRIMARY KEY,
                 display_name_enc TEXT NOT NULL,
                 updated_at TEXT NOT NULL
               )
             """
-      )
+          ) 
 
-      statement.execute(
-        """
+          statement.execute(
+            """
               CREATE TABLE IF NOT EXISTS secure_records (
                 id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL,
@@ -67,17 +67,17 @@ object DataManager:
                 created_at TEXT NOT NULL
               )
             """
-      )
+          )
 
-      statement.execute(
-        """
+          statement.execute(
+            """
               CREATE INDEX IF NOT EXISTS idx_records_owner
               ON secure_records(owner)
             """
-      )
+          )
 
-      finally
-      statement.close()
+        finally
+          statement.close()
     }
 
     initialized = true
