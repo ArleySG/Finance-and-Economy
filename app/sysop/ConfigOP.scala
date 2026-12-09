@@ -1,26 +1,37 @@
 
 package sysop
 
-import info.{Analysis, DebT}
+import info.DebT
 
 import java.io.{StringReader, StringWriter}
 import java.util.Properties
-import java.util.concurrent.{Callable, Future, LinkedBlockingQueue, ThreadFactory, ThreadPoolExecutor, TimeUnit}
+
+import java.util.concurrent.{
+  Callable,
+  Future,
+  LinkedBlockingQueue,
+  ThreadFactory,
+  ThreadPoolExecutor,
+  TimeUnit
+}
+
+import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
 object ConfigOP:
+
   final case class AppSettings(
                                 name: String,
                                 version: String,
                                 language: String
                               )
-  
+
   final case class WindowSettings(
                                    width: Int,
                                    height: Int,
                                    resizable: Boolean
                                  )
-  
+
   final case class ServerSettings(
                                    host: String,
                                    port: Int
@@ -47,27 +58,29 @@ object ConfigOP:
       |window.height=720
       |window.resizable=false
       |
-      |server.host=127.0.0.0
+      |server.host=127.0.0.1
       |server.port=6006
       |
       |java.sdk=26.0.1
       |scala.sdk=3.10.1
       |""".stripMargin
 
-  @volatile private var current: Option[AppConfig] = None
+  @volatile private var current: Option[AppConfig] =
+    None
 
   private var debugExecutor: ThreadPoolExecutor = _
   private var analysisExecutor: ThreadPoolExecutor = _
   private var webExecutor: ThreadPoolExecutor = _
 
   private def createExecutor(name: String): ThreadPoolExecutor =
+
     val factory = new ThreadFactory:
       override def newThread(task: Runnable): Thread =
         val thread = new Thread(task, s"Finance-$name")
-        thread.setDaemon(false)
+        thread.setDaemon(true)
         thread
 
-    val executor = new ThreadPoolExecutor(
+    new ThreadPoolExecutor(
       1,
       1,
       0L,
@@ -76,23 +89,25 @@ object ConfigOP:
       factory
     )
 
-    executor.prestartAllCoreThreads()
-    executor
-
   private def loadProperties(): Properties =
-    val path = FileManager.appProperties
-    if !FileManager.exists("config/app.properties") then
-      FileManager.writeText("config/app.properties", defaults)
+
+    val path = FileOP.appProperties
+
+    if !FileOP.exists("config/app.properties") then
+      FileOP.writeText("config/app.properties", defaults)
+
     val properties = new Properties()
-    val content = FileManager.readText(
-      "config/app.properties"
-    )
+
+    val content = FileOP.readText("config/app.properties")
     properties.load(new StringReader(content))
+
     val defaultProperties = new Properties()
     defaultProperties.load(new StringReader(defaults))
-    val missing = defaultProperties.stringPropertyNames()
-      .asScala
-      .filterNot(properties.containsKey)
+
+    val missing =
+      defaultProperties.stringPropertyNames().asScala
+        .filterNot(properties.containsKey)
+
     if missing.nonEmpty then
       missing.foreach { key =>
         properties.setProperty(
@@ -100,15 +115,19 @@ object ConfigOP:
           defaultProperties.getProperty(key)
         )
       }
-    val output = new StringWriter()
-    properties.store(output, "Finance and Economy Configuration")
-    FileManager.writeText(
-      "config/app.properties",
-      output.toString
-    )
+
+      val output = new StringWriter()
+      properties.store(output, "Finance and Economy Configuration")
+
+      FileOP.writeText(
+        path.toString,
+        output.toString
+      )
+
     properties
 
   private def prepare(properties: Properties): AppConfig =
+
     def required(key: String): String =
       Option(properties.getProperty(key))
         .map(_.trim)
@@ -119,24 +138,30 @@ object ConfigOP:
           )
         )
 
-  def integer(key: String): Int =
-    val value = required(key).toInt
-    if value <= 0 then
-      throw new IllegalArgumentException(
-        s"Invalid numeric configuration: $key"
-      )
-    value
+    def integer(key: String): Int =
+      val value =
+        try required(key).toInt
+        catch
+          case _: NumberFormatException =>
+            throw new IllegalArgumentException(
+              s"Invalid numeric configuration: $key"
+            )
 
-  def boolean(key: String): Boolean =
-    required(key).toLowerCase match
-      case "true"  => 
-        true
-      case "false" => 
-        false
-      case _ =>
+      if value <= 0 then
         throw new IllegalArgumentException(
-          s"Invalid boolean configuration: $key"
+          s"Invalid numeric configuration: $key"
         )
+
+      value
+
+    def boolean(key: String): Boolean =
+      required(key).toLowerCase match
+        case "true" => true
+        case "false" => false
+        case _ =>
+          throw new IllegalArgumentException(
+            s"Invalid boolean configuration: $key"
+          )
 
     val port = integer("server.port")
 
@@ -145,45 +170,54 @@ object ConfigOP:
         "Server port must be between 1 and 65535."
       )
 
-  AppConfig(
-    app = AppSettings(
-      required("app.name"),
-      required("app.version"),
-      required("app.language")
-    ),
-    window = WindowSettings(
-      integer("window.width"),
-      integer("window.height"),
-      boolean("window.resizable")
-    ),
-    server = ServerSettings(
-      required("server.host"),
-      port
-    ),
-    runtime = RuntimeSettings(
-      required("java.sdk"),
-      required("scala.sdk")
+    AppConfig(
+      AppSettings(
+        required("app.name"),
+        required("app.version"),
+        required("app.language")
+      ),
+      WindowSettings(
+        integer("window.width"),
+        integer("window.height"),
+        boolean("window.resizable")
+      ),
+      ServerSettings(
+        required("server.host"),
+        port
+      ),
+      RuntimeSettings(
+        required("java.sdk"),
+        required("scala.sdk")
+      )
     )
-  )
 
   def initialize(): AppConfig = synchronized {
-    if current.isEmpty then
-      FileManager.initialize()
-      try
-        val properties = loadProperties()
-        val config = prepare(properties)
-        debugExecutor = createExecutor("Debug")
-        analysisExecutor = createExecutor("Analysis")
-        webExecutor = createExecutor("Web")
-        current = Some(config)
-        DebT.info("System configuration initialized.")
-        config
-      catch
-        case NonFatal(ex) =>
-          DebT.error("Configuration initialization failed.", ex)
-          throw ex
-    else
-      current.get
+
+    current match
+      case Some(config) => config
+
+      case None =>
+        FileOP.initialize()
+
+        try
+          val properties = loadProperties()
+          val config = prepare(properties)
+
+          debugExecutor = createExecutor("Debug")
+          analysisExecutor = createExecutor("Analysis")
+          webExecutor = createExecutor("Web")
+
+          current = Some(config)
+
+          DebT.info("ConfigOP initialized.")
+
+          config
+
+        catch
+          case NonFatal(ex) =>
+            shutdownExecutors()
+            DebT.error("ConfigOP initialization failed.", ex)
+            throw ex
   }
 
   def config: AppConfig =
@@ -206,35 +240,45 @@ object ConfigOP:
                          executor: ThreadPoolExecutor,
                          task: => A
                        ): Future[A] =
+
     if executor == null || executor.isShutdown then
       throw new IllegalStateException(
         "Service executor is unavailable."
       )
+
     executor.submit(new Callable[A]:
       override def call(): A =
-        try 
-          task
+        try task
         catch
           case NonFatal(ex) =>
             DebT.error("Background task failed.", ex)
             throw ex
     )
 
-  def shutdown(): Unit = synchronized {
-    List(
-      debugExecutor,
-      analysisExecutor,
-      webExecutor
-    ).filter(_ != null).foreach(_.shutdown())
+  private def shutdownExecutors(): Unit =
 
-    List(
+    val executors = List(
       debugExecutor,
       analysisExecutor,
       webExecutor
-    ).filter(_ != null).foreach { executor =>
+    ).filter(_ != null)
+
+    executors.foreach(_.shutdown())
+
+    executors.foreach { executor =>
       if !executor.awaitTermination(5, TimeUnit.SECONDS) then
         executor.shutdownNow()
     }
+
+    debugExecutor = null
+    analysisExecutor = null
+    webExecutor = null
+
+  def shutdown(): Unit = synchronized {
+
+    shutdownExecutors()
+
     current = None
-    DebT.info("Background services stopped.")
+
+    DebT.info("ConfigOP stopped.")
   }

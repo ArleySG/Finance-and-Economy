@@ -1,20 +1,29 @@
 
 package data
 
-import sysop.ConfigOP.{output, properties}
-
 import java.nio.charset.StandardCharsets
-import java.nio.file.{AtomicMoveNotSupportedException, Files, LinkOption, Path, StandardCopyOption}
+import java.nio.file.{
+  Files,
+  Path,
+  StandardCopyOption,
+  AtomicMoveNotSupportedException,
+  LinkOption
+}
 import java.nio.file.attribute.PosixFilePermission
+
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Properties
+
 import javax.crypto.{Cipher, SecretKeyFactory}
 import javax.crypto.spec.{GCMParameterSpec, PBEKeySpec, SecretKeySpec}
+
 import scala.util.control.NonFatal
 
 object DataUser:
-  private val keyFile: Path = Path.of("config", "aes-master.properties").toAbsolutePath.normalize()
+
+  private val keyFile: Path =
+    Path.of("config", "aes-master.properties").toAbsolutePath.normalize()
 
   private val random = new SecureRandom()
 
@@ -24,13 +33,15 @@ object DataUser:
   private val saltSize = 16
   private val tagSize = 128
 
-  private val keyAad = "FinanceAndEconomy-AES-Key-v1"
+  private val keyAad =
+    "FinanceAndEconomy-AES-Key-v1"
 
   @volatile private var dataKey: Array[Byte] = null
 
-  def isUnlocked: Boolean = synchronized {
+  def isUnlocked: Boolean =
+    synchronized {
       dataKey != null
-  }
+    }
 
   def createKeyStore(passphrase: Array[Char]): Unit = synchronized {
 
@@ -79,7 +90,7 @@ object DataUser:
     catch
       case NonFatal(ex) =>
         java.util.Arrays.fill(key, 0.toByte)
-          throw ex
+        throw ex
 
     finally
       java.util.Arrays.fill(derived, 0.toByte)
@@ -98,10 +109,8 @@ object DataUser:
 
     val input = Files.newInputStream(keyFile)
 
-    try 
-      properties.load(input)
-    finally 
-      input.close()
+    try properties.load(input)
+    finally input.close()
 
     if properties.getProperty("version") != "1" then
       throw new SecurityException("Unsupported key store version.")
@@ -205,7 +214,7 @@ object DataUser:
 
     if dataKey != null then
       java.util.Arrays.fill(dataKey, 0.toByte)
-    dataKey = null
+      dataKey = null
   }
 
   private def requireUnlocked(): Unit =
@@ -240,6 +249,7 @@ object DataUser:
       spec.clearPassword()
 
   private def saveKeyFile(properties: Properties): Unit =
+
     val temporary = Files.createTempFile(
       keyFile.getParent,
       "aes-key-",
@@ -248,32 +258,30 @@ object DataUser:
 
     try
       val output = Files.newOutputStream(temporary)
-      
-    try 
-      properties.store(output, "Finance and Economy protected AES key")
-    finally 
-      output.close()
 
-    try
-      Files.setPosixFilePermissions(
-        temporary,
-        java.util.Set.of(
-          PosixFilePermission.OWNER_READ,
-          PosixFilePermission.OWNER_WRITE
+      try properties.store(output, "Finance and Economy protected AES key")
+      finally output.close()
+
+      try
+        Files.setPosixFilePermissions(
+          temporary,
+          java.util.Set.of(
+            PosixFilePermission.OWNER_READ,
+            PosixFilePermission.OWNER_WRITE
+          )
         )
-      )
-    catch
-      case _: UnsupportedOperationException => ()
+      catch
+        case _: UnsupportedOperationException => ()
 
-    try
-      Files.move(
-        temporary,
-        keyFile,
-        StandardCopyOption.ATOMIC_MOVE
-      )
-    catch
-      case _: AtomicMoveNotSupportedException =>
-        Files.move(temporary, keyFile)
+      try
+        Files.move(
+          temporary,
+          keyFile,
+          StandardCopyOption.ATOMIC_MOVE
+        )
+      catch
+        case _: AtomicMoveNotSupportedException =>
+          Files.move(temporary, keyFile)
 
     finally
       Files.deleteIfExists(temporary)
@@ -282,11 +290,10 @@ object DataUser:
     Base64.getEncoder.encodeToString(bytes)
 
   private def decode(value: String): Array[Byte] =
-    if value == null then 
+    if value == null then
       throw new SecurityException("Missing key store value.")
 
-    try 
-      Base64.getDecoder.decode(value)
+    try Base64.getDecoder.decode(value)
     catch
       case _: IllegalArgumentException =>
         throw new SecurityException("Invalid key store encoding.")

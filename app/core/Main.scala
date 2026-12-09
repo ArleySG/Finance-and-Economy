@@ -1,38 +1,52 @@
 
 package core
 
-import sysop.ConfigOP
-import data.{DataManager, DataUser}
-import web.{ServerEnginer, HttpService}
+import sysop.{ConfigOP, FileOP}
+import info.{Analysis, DebT}
+import web.{HttpService, ServerEnginer}
 import graphic.FrameUI
-import info.DebT
 
 import scala.util.control.NonFatal
 
 object Main:
+
   def main(args: Array[String]): Unit =
+
     try
       ConfigOP.initialize()
-      DataManager.initialize()
-      val settings = ConfigOP.config.server
+
+      Analysis.initialize()
+
+      DebT.info("Finance and Economy starting.")
+
       ServerEnginer.start()
+
+      val settings = ConfigOP.config.server
+
       HttpService.start(
         settings.host,
         6007
       )
+
       FrameUI.start()
-      DebT.info("Finance and Economy started.")
+
+      DebT.info("Application started successfully.")
+
     catch
       case NonFatal(ex) =>
-        DebT.error("Application startup failed.", ex)
-        shutdown()
+        DebT.fatal("Application startup failed.")
+        DebT.error("Startup exception.", ex)
 
-  private def shutdown(): Unit =
+        shutdownServices()
+
+  private def shutdownServices(): Unit =
+
     try
       HttpService.stop()
       ServerEnginer.stop()
-      DataUser.lock()
+
       ConfigOP.shutdown()
+
     catch
       case NonFatal(ex) =>
-        DebT.error("Application shutdown failed.", ex)
+        DebT.error("Service shutdown failed.", ex)

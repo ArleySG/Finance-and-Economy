@@ -13,7 +13,6 @@ import java.util.concurrent.{
 import scala.util.control.NonFatal
 
 object HttpService:
-
   private val workerCount = 4
   private val maxQueuedRequests = 64
 

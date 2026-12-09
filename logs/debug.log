@@ -1,0 +1,59 @@
+[2026-12-08T21:54:32.6268741-03:00] [INFO] FileOP initialized.
+[2026-12-08T21:54:33.0537132-03:00] [INFO] Project inspected: 22 directories, 27 files.
+[2026-12-08T21:54:33.0678004-03:00] [INFO] FILE_INSPECTION completed successfully.
+[2026-12-08T21:54:33.1740133-03:00] [INFO] File written: C:\Users\TempSheep\IdeaProjects\Finance-and-Economy\config\app.properties
+[2026-12-08T21:54:33.1950943-03:00] [INFO] ConfigOP initialized.
+[2026-12-08T21:54:33.1991044-03:00] [INFO] Finance and Economy starting.
+[2026-12-08T21:54:33.2126973-03:00] [ERROR] TCP server startup failed.
+java.net.BindException: Cannot assign requested address: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:525)
+	at java.base/sun.nio.ch.Net.bind(Net.java:514)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:645)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:326)
+	at web.ServerEnginer$.start(ServerEnginer.scala:75)
+	at core.Main$.main(Main.scala:22)
+	at core.Main.main(Main.scala)
+
+[2026-12-08T21:54:33.2152644-03:00] [FATAL] Application startup failed.
+[2026-12-08T21:54:33.2162815-03:00] [ERROR] Startup exception.
+java.net.BindException: Cannot assign requested address: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:525)
+	at java.base/sun.nio.ch.Net.bind(Net.java:514)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:645)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:326)
+	at web.ServerEnginer$.start(ServerEnginer.scala:75)
+	at core.Main$.main(Main.scala:22)
+	at core.Main.main(Main.scala)
+
+[2026-12-08T21:54:33.2268156-03:00] [INFO] ConfigOP stopped.
+[2026-12-08T21:55:10.5585011-03:00] [INFO] FileOP initialized.
+[2026-12-08T21:55:11.0121152-03:00] [INFO] Project inspected: 22 directories, 27 files.
+[2026-12-08T21:55:11.0206565-03:00] [INFO] FILE_INSPECTION completed successfully.
+[2026-12-08T21:55:11.0669287-03:00] [INFO] ConfigOP initialized.
+[2026-12-08T21:55:11.0689531-03:00] [INFO] Finance and Economy starting.
+[2026-12-08T21:55:11.0859893-03:00] [ERROR] TCP server startup failed.
+java.net.BindException: Cannot assign requested address: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:525)
+	at java.base/sun.nio.ch.Net.bind(Net.java:514)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:645)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:326)
+	at web.ServerEnginer$.start(ServerEnginer.scala:75)
+	at core.Main$.main(Main.scala:22)
+	at core.Main.main(Main.scala)
+
+[2026-12-08T21:55:11.0869861-03:00] [FATAL] Application startup failed.
+[2026-12-08T21:55:11.0879853-03:00] [ERROR] Startup exception.
+java.net.BindException: Cannot assign requested address: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:525)
+	at java.base/sun.nio.ch.Net.bind(Net.java:514)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:645)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:326)
+	at web.ServerEnginer$.start(ServerEnginer.scala:75)
+	at core.Main$.main(Main.scala:22)
+	at core.Main.main(Main.scala)
+
+[2026-12-08T21:55:11.1015307-03:00] [INFO] ConfigOP stopped.

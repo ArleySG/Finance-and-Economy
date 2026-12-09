@@ -30,34 +30,34 @@ object HttpManager:
                      path: String
                    ): Unit =
 
-    (method, path) match 
-      
-    case ("GET", "/health") =>
-      respond(exchange, 200, "HTTP_SERVICE_READY") 
-    
-    case ("GET", "/api/status") =>
-      val tcp = ServerEnginer.isRunning
-      respond(exchange, 200, s"HTTP=READY; TCP=$tcp")
-      
-    case ("POST", "/api/login") =>
-      respond(exchange, 501, "Authentication service not implemented.")
+    (method, path) match
 
-    case ("GET", "/api/messages") =>
-      respond(exchange, 501, "Message storage service not implemented.")
+      case ("GET", "/health") =>
+        respond(exchange, 200, "HTTP_SERVICE_READY")
 
-    case ("POST", "/api/messages") =>
-      val body = readBody(exchange)
-      if body.isEmpty then
-        respond(exchange, 400, "Empty message.")
-      else
+      case ("GET", "/api/status") =>
+        val tcp = ServerEnginer.isRunning
+        respond(exchange, 200, s"HTTP=READY; TCP=$tcp")
+
+      case ("POST", "/api/login") =>
+        respond(exchange, 501, "Authentication service not implemented.")
+
+      case ("GET", "/api/messages") =>
         respond(exchange, 501, "Message storage service not implemented.")
 
-    case ("GET", "/ws") =>
-      exchange.getResponseHeaders.set("Upgrade", "websocket")
-      respond(exchange, 426, "WebSocket service not implemented.")
+      case ("POST", "/api/messages") =>
+        val body = readBody(exchange)
+        if body.isEmpty then
+          respond(exchange, 400, "Empty message.")
+        else
+          respond(exchange, 501, "Message storage service not implemented.")
 
-    case _ =>
-      respond(exchange, 404, "Route not found.")
+      case ("GET", "/ws") =>
+        exchange.getResponseHeaders.set("Upgrade", "websocket")
+        respond(exchange, 426, "WebSocket service not implemented.")
+
+      case _ =>
+        respond(exchange, 404, "Route not found.")
 
   private def readBody(exchange: HttpExchange): String =
     val input = exchange.getRequestBody
@@ -76,18 +76,17 @@ object HttpManager:
                        message: String
                      ): Unit =
 
-  val bytes = message.getBytes(StandardCharsets.UTF_8)
-  val headers = exchange.getResponseHeaders
+    val bytes = message.getBytes(StandardCharsets.UTF_8)
+    val headers = exchange.getResponseHeaders
 
-  headers.set("Content-Type", "text/plain; charset=UTF-8")
-  headers.set("Cache-Control", "no-store")
-  headers.set("X-Content-Type-Options", "nosniff")
+    headers.set("Content-Type", "text/plain; charset=UTF-8")
+    headers.set("Cache-Control", "no-store")
+    headers.set("X-Content-Type-Options", "nosniff")
 
-  exchange.sendResponseHeaders(status, bytes.length)
+    exchange.sendResponseHeaders(status, bytes.length)
 
-  val output = exchange.getResponseBody
-  try 
-    output.write(bytes)
-  finally
-    output.close()
-    exchange.close()
+    val output = exchange.getResponseBody
+    try output.write(bytes)
+    finally
+      output.close()
+      exchange.close()

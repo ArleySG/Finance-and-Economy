@@ -1,6 +1,8 @@
 
 package info
 
+import info.DebT
+
 import java.nio.file.{Files, Path, StandardOpenOption}
 import java.nio.charset.StandardCharsets
 import java.time.OffsetDateTime
@@ -9,10 +11,14 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 
 object Analysis:
+
   private val logPath = Path.of("logs", "health.log")
   private val debugPath = Path.of("logs", "debug.log")
+
   private val lock = new Object()
-  private val formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+
+  private val formatter =
+    DateTimeFormatter.ISO_OFFSET_DATE_TIME
 
   private final case class ServiceStats(
                                          var executions: Long = 0,
@@ -22,9 +28,11 @@ object Analysis:
                                          var maxTime: Long = 0
                                        )
 
-  private val services = mutable.LinkedHashMap.empty[String, ServiceStats]
+  private val services =
+    mutable.LinkedHashMap.empty[String, ServiceStats]
 
-  private def timestamp: String = OffsetDateTime.now().format(formatter)
+  private def timestamp: String =
+    OffsetDateTime.now().format(formatter)
 
   private def write(level: String, message: String): Unit =
     lock.synchronized {
@@ -50,12 +58,13 @@ object Analysis:
       val elapsed = System.nanoTime() - start
 
       lock.synchronized {
-        val stats = services.getOrElseUpdate(service, ServiceStats())
+        val stats =
+          services.getOrElseUpdate(service, ServiceStats())
 
-          stats.executions += 1
-          stats.successes += 1
-          stats.totalTime += elapsed
-          stats.maxTime = math.max(stats.maxTime, elapsed)
+        stats.executions += 1
+        stats.successes += 1
+        stats.totalTime += elapsed
+        stats.maxTime = math.max(stats.maxTime, elapsed)
       }
 
       DebT.info(s"$service completed successfully.")
@@ -68,7 +77,8 @@ object Analysis:
         val elapsed = System.nanoTime() - start
 
         lock.synchronized {
-          val stats = services.getOrElseUpdate(service, ServiceStats())
+          val stats =
+            services.getOrElseUpdate(service, ServiceStats())
 
           stats.executions += 1
           stats.failures += 1
@@ -85,7 +95,8 @@ object Analysis:
     if !Files.exists(debugPath) then
       write("WARN", "Debug log not found.")
     else
-      val lines = Files.readAllLines(debugPath, StandardCharsets.UTF_8)
+      val lines =
+        Files.readAllLines(debugPath, StandardCharsets.UTF_8)
 
       val errors = lines.toArray.count(_.toString.contains("[ERROR]"))
       val warnings = lines.toArray.count(_.toString.contains("[WARN]"))
@@ -104,7 +115,7 @@ object Analysis:
         write("WARN", "System inspection detected warnings.")
       else
         write("INFO", "No registered warnings or errors.")
-      
+
   def reportBenchmark(): Unit =
     lock.synchronized {
       write("INFO", "========== BENCHMARK REPORT ==========")
@@ -135,14 +146,14 @@ object Analysis:
   def serviceStatus(service: String): Unit =
     lock.synchronized {
       services.get(service) match
-      case Some(stats) =>
-        write(
-          "INFO",
-          s"$service | Executions: ${stats.executions} | Success: ${stats.successes} | Failures: ${stats.failures}"
-        )
+        case Some(stats) =>
+          write(
+            "INFO",
+            s"$service | Executions: ${stats.executions} | Success: ${stats.successes} | Failures: ${stats.failures}"
+          )
 
-      case None =>
-        write("WARN", s"No monitoring data for $service.")
+        case None =>
+          write("WARN", s"No monitoring data for $service.")
     }
 
   def initialize(): Unit =

@@ -1,126 +1,174 @@
 
 package web
 
-import info.{Analysis, DebT}
+import sysop.ConfigOP
 
-import java.io.{DataInputStream, DataOutputStream, EOFException}
-import java.net.Socket
-import java.nio.charset.StandardCharsets
+import info.DebT
 
-object ServerManager:
-  private val protocolVersion = "FE1"
-  private val maxMessageSize = 65536
+import java.net.{
+  InetAddress,
+  InetSocketAddress,
+  ServerSocket,
+  Socket,
+  SocketException
+}
 
-  private final case class Request(
-                                    id: String,
-                                    command: String,
-                                    payload: String
-                                  )
+import java.util.concurrent.{
+  ArrayBlockingQueue,
+  Future,
+  ThreadFactory,
+  ThreadPoolExecutor,
+  TimeUnit
+}
 
-  private final case class Response(
-                                     id: String,
-                                     status: String,
-                                     payload: String
-                                   )
+import scala.util.control.NonFatal
 
-  private def receive(input: DataInputStream): Option[String] =
+object ServerEnginer:
+
+  private val maxConnections = 32
+  private val workerCount = 2
+
+  @volatile private var running = false
+
+  private var serverSocket: ServerSocket = _
+  private var serverFuture: Future[Unit] = _
+  private var clientExecutor: ThreadPoolExecutor = _
+
+  private def createWorkers(): ThreadPoolExecutor =
+    val factory = new ThreadFactory:
+      override def newThread(task: Runnable): Thread =
+        val thread = new Thread(task, "Finance-TCP-Client")
+        thread.setDaemon(true)
+        thread
+
+    new ThreadPoolExecutor(
+      workerCount,
+      workerCount,
+      0L,
+      TimeUnit.MILLISECONDS,
+      new ArrayBlockingQueue[Runnable](maxConnections),
+      factory,
+      new ThreadPoolExecutor.AbortPolicy()
+    )
+
+  def start(): Unit = synchronized {
+    if running then
+      DebT.warn("TCP server is already running.")
+      return
+
+    val settings = ConfigOP.config.server
+
+    val address = InetAddress.getByName(settings.host)
+
+    if !address.isLoopbackAddress then
+      throw new SecurityException(
+        "Remote binding requires a protected TLS server."
+      )
+
+    val socket = new ServerSocket()
+
     try
-      val size = input.readInt()
-      if size <= 0 || size > maxMessageSize then
-        throw new IllegalArgumentException(
-          "Invalid message size."
-        )
-      val bytes = new Array[Byte](size)
-      input.readFully(bytes)
-      Some (new String(bytes, StandardCharsets.UTF_8))
+      socket.setReuseAddress(true)
+
+      socket.bind(
+        new InetSocketAddress(address, settings.port),
+        maxConnections
+      )
+
+      serverSocket = socket
+      clientExecutor = createWorkers()
+      running = true
+
+      serverFuture = ConfigOP.submitWeb {
+        acceptConnections(socket)
+      }
+
+      DebT.info(
+        s"TCP server started: ${settings.host}:${settings.port}"
+      )
+
     catch
-      case _: EOFException =>
-        None
+      case NonFatal(ex) =>
+        running = false
+        socket.close()
 
-  private def send(
-                    output: DataOutputStream,
-                    message: String
-                  ): Unit =
-    val bytes = message.getBytes(StandardCharsets.UTF_8)
-    if bytes.length > maxMessageSize then
-      throw new IllegalArgumentException(
-        "Response exceeds maximum message size."
-      )
-    output.writeInt(bytes.length)
-    output.write(bytes)
-    output.flush()
+        if clientExecutor != null then
+          clientExecutor.shutdownNow()
 
-  private def decode(message: String): Request =
-    val parts = message.split("\\|", 4)
-    if parts.length != 4 || parts(0) != protocolVersion then
-      throw new IllegalArgumentException(
-        "Invalid communication protocol."
-      )
-    val id = parts(1)
-    val command = parts(2).toUpperCase
-    if !id.matches("[a-zA-Z0-9_-]{1,64}") then
-      throw new IllegalArgumentException(
-        "Invalid request identifier."
-      )
-    if !command.matches("[A-Z_]{1,32}") then
-      throw new IllegalArgumentException(
-        "Invalid command."
-      )
-    Request(id, command, parts(3))
+        clientExecutor = null
+        serverSocket = null
 
-  private def process(request: Request): Response =
-    Analysis.benchmark("TCP-" + request.command) {
-      request.command match
-        case "PING" =>
-          Response(request.id, "OK", "PONG")
-        case "STATUS" =>
-          Response(request.id, "OK", "SERVER_READY")
-        case "QUIT" =>
-          Response(request.id, "OK", "CONNECTION_CLOSED")
-        case "LOGIN" =>
-          Response(
-            request.id,
-            "AUTH_REQUIRED",
-            "Authentication service not implemented."
-          )
-        case "DATA" =>
-          Response(
-            request.id,
-            "AUTH_REQUIRED",
-            "Authorized data exchange not available."
-          )
-        case _ =>
-          Response(
-            request.id,
-            "REJECTED",
-            "Unknown command."
-          )
-    }
+        DebT.error("TCP server startup failed.", ex)
+        throw ex
+  }
 
-  private def encode(response: Response): String =
-    s"$protocolVersion|${response.id}|${response.status}|${response.payload}"
-
-  def handle(socket: Socket): Unit =
-    val input = new DataInputStream(socket.getInputStream)
-    val output = new DataOutputStream(socket.getOutputStream)
-
+  private def acceptConnections(server: ServerSocket): Unit =
     try
-      var connected = true
-      while connected && !socket.isClosed do
-        receive(input) match
-          case Some(message) =>
-            val response =
-              try
-                process(decode(message))
-              catch 
-                case ex: IllegalArgumentException =>
-                  DebT.warn(s"Rejected network message: ${ex.getMessage}")
-                  Response("unknown", "REJECTED", "Invalid request.")
-                  send(output, encode(response))
-                  if response.status == "OK" &&
-                    response.payload == "CONNECTION_CLOSED" then
-                      connected = false
-                case none =>
-                  connected = false
+      while running && !server.isClosed do
+        val client = server.accept()
+
+        try
+          clientExecutor.execute(() => handleClient(client))
+
+        catch
+          case _: java.util.concurrent.RejectedExecutionException =>
+            DebT.warn("TCP connection limit reached.")
+            client.close()
+
+    catch
+      case _: SocketException if !running =>
+        ()
+
+      case NonFatal(ex) =>
+        DebT.error("TCP server encountered an error.", ex)
+
+  private def handleClient(client: Socket): Unit =
+    try
+      client.setSoTimeout(30000)
+
+      DebT.info(
+        s"TCP client connected: ${client.getRemoteSocketAddress}"
+      )
+
+      ServerManager.handle(client)
+
+    catch
+      case NonFatal(ex) =>
+        DebT.error("TCP client communication failed.", ex)
+
     finally
-      socket.close()
+      if !client.isClosed then
+        client.close()
+
+  def stop(): Unit = synchronized {
+    if !running then return
+
+    running = false
+
+    if serverSocket != null then
+      serverSocket.close()
+
+    if serverFuture != null then
+      serverFuture.cancel(true)
+
+    if clientExecutor != null then
+      clientExecutor.shutdown()
+
+      if !clientExecutor.awaitTermination(5, TimeUnit.SECONDS) then
+        clientExecutor.shutdownNow()
+
+    serverSocket = null
+    serverFuture = null
+    clientExecutor = null
+
+    DebT.info("TCP server stopped.")
+  }
+
+  def isRunning: Boolean =
+    running
+
+  def localAddress: String =
+    if !running then ""
+    else
+      s"${serverSocket.getInetAddress.getHostAddress}:${serverSocket.getLocalPort}"
+

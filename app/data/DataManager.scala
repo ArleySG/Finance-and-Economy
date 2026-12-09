@@ -1,7 +1,7 @@
 
 package data
 
-import sysop.FileManager
+import sysop.FileOP
 import info.{Analysis, DebT}
 
 import java.nio.file.Files
@@ -15,7 +15,7 @@ import scala.util.control.NonFatal
 object DataManager:
 
   private val databaseFile =
-    FileManager.databaseDirectory.resolve("storage.sqlite")
+    FileOP.databaseDirectory.resolve("storage.sqlite")
 
   private val databaseUrl =
     s"jdbc:sqlite:$databaseFile"
@@ -32,8 +32,7 @@ object DataManager:
 
   def initialize(): Unit = synchronized {
 
-    if initialized then 
-      return
+    if initialized then return
 
     try
       Files.createDirectories(databaseFile.getParent)
@@ -41,6 +40,7 @@ object DataManager:
       Class.forName("org.sqlite.JDBC")
 
       withConnection { connection =>
+
         val statement = connection.createStatement()
 
         try
@@ -55,7 +55,7 @@ object DataManager:
                 updated_at TEXT NOT NULL
               )
             """
-          ) 
+          )
 
           statement.execute(
             """
@@ -78,15 +78,15 @@ object DataManager:
 
         finally
           statement.close()
-    }
+      }
 
-    initialized = true
-    DebT.info("SQLite database initialized.")
+      initialized = true
+      DebT.info("SQLite database initialized.")
 
     catch
-    case NonFatal(ex) =>
-      DebT.error("Database initialization failed.", ex)
-      throw ex
+      case NonFatal(ex) =>
+        DebT.error("Database initialization failed.", ex)
+        throw ex
   }
 
   def saveUserProfile(
@@ -96,15 +96,15 @@ object DataManager:
 
     validateUsername(username)
 
-  val encrypted = DataUser.encryptText(
-    displayName,
-    s"user:$username:display"
-  )
+    val encrypted = DataUser.encryptText(
+      displayName,
+      s"user:$username:display"
+    )
 
-  withConnection { connection =>
+    withConnection { connection =>
 
-    val sql =
-      """
+      val sql =
+        """
           INSERT INTO user_profile (
             username,
             display_name_enc,
@@ -116,49 +116,49 @@ object DataManager:
             updated_at = excluded.updated_at
         """
 
-    val statement = connection.prepareStatement(sql)
+      val statement = connection.prepareStatement(sql)
 
-    try
-      statement.setString(1, username)
-    statement.setString(2, encrypted)
-    statement.setString(3, Instant.now().toString)
-    statement.executeUpdate()
-    finally
-    statement.close()
-  }
+      try
+        statement.setString(1, username)
+        statement.setString(2, encrypted)
+        statement.setString(3, Instant.now().toString)
+        statement.executeUpdate()
+      finally
+        statement.close()
+    }
 
-  DebT.info("User profile saved.")
+    DebT.info("User profile saved.")
 
   def loadUserProfile(username: String): Option[String] =
 
     validateUsername(username)
 
-  withConnection { connection =>
+    withConnection { connection =>
 
-    val statement = connection.prepareStatement(
-      "SELECT display_name_enc FROM user_profile WHERE username = ?"
-    )
+      val statement = connection.prepareStatement(
+        "SELECT display_name_enc FROM user_profile WHERE username = ?"
+      )
 
-    try
-      statement.setString(1, username)
+      try
+        statement.setString(1, username)
 
-    val result = statement.executeQuery()
+        val result = statement.executeQuery()
 
-    try
-      if result.next() then
-        Some(
-          DataUser.decryptText(
-            result.getString("display_name_enc"),
-            s"user:$username:display"
-          )
-        )
-      else None
-    finally
-      result.close()
+        try
+          if result.next() then
+            Some(
+              DataUser.decryptText(
+                result.getString("display_name_enc"),
+                s"user:$username:display"
+              )
+            )
+          else None
+        finally
+          result.close()
 
-    finally
-    statement.close()
-  }
+      finally
+        statement.close()
+    }
 
   def saveRecord(
                   owner: String,
@@ -168,21 +168,21 @@ object DataManager:
 
     validateUsername(owner)
 
-  require(category.nonEmpty, "Record category cannot be empty.")
+    require(category.nonEmpty, "Record category cannot be empty.")
 
-  val id = UUID.randomUUID().toString
+    val id = UUID.randomUUID().toString
 
-  val encrypted = DataUser.encryptText(
-    content,
-    s"record:$id:$owner:$category"
-  )
+    val encrypted = DataUser.encryptText(
+      content,
+      s"record:$id:$owner:$category"
+    )
 
-  val createdAt = Instant.now().toString
+    val createdAt = Instant.now().toString
 
-  withConnection { connection =>
+    withConnection { connection =>
 
-    val statement = connection.prepareStatement(
-      """
+      val statement = connection.prepareStatement(
+        """
           INSERT INTO secure_records (
             id,
             owner,
@@ -192,92 +192,92 @@ object DataManager:
           )
           VALUES (?, ?, ?, ?, ?)
         """
-    )
+      )
 
-    try
-      statement.setString(1, id)
-    statement.setString(2, owner)
-    statement.setString(3, category)
-    statement.setString(4, encrypted)
-    statement.setString(5, createdAt)
+      try
+        statement.setString(1, id)
+        statement.setString(2, owner)
+        statement.setString(3, category)
+        statement.setString(4, encrypted)
+        statement.setString(5, createdAt)
 
-    statement.executeUpdate()
-    finally
-    statement.close()
-  }
+        statement.executeUpdate()
+      finally
+        statement.close()
+    }
 
-  DebT.info("Encrypted database record saved.")
+    DebT.info("Encrypted database record saved.")
 
-  id
+    id
 
   def loadRecords(owner: String): List[StoredRecord] =
 
     validateUsername(owner)
 
-  withConnection { connection =>
+    withConnection { connection =>
 
-    val statement = connection.prepareStatement(
-      """
+      val statement = connection.prepareStatement(
+        """
           SELECT id, owner, category, payload_enc, created_at
           FROM secure_records
           WHERE owner = ?
           ORDER BY created_at DESC
         """
-    )
+      )
 
-    try
-      statement.setString(1, owner)
+      try
+        statement.setString(1, owner)
 
-    val result = statement.executeQuery()
-    val records = ListBuffer.empty[StoredRecord]
+        val result = statement.executeQuery()
+        val records = ListBuffer.empty[StoredRecord]
 
-    try
-      while result.next() do
+        try
+          while result.next() do
 
-    val id = result.getString("id")
-    val recordOwner = result.getString("owner")
-    val category = result.getString("category")
+            val id = result.getString("id")
+            val recordOwner = result.getString("owner")
+            val category = result.getString("category")
 
-    val content = DataUser.decryptText(
-      result.getString("payload_enc"),
-      s"record:$id:$recordOwner:$category"
-    )
+            val content = DataUser.decryptText(
+              result.getString("payload_enc"),
+              s"record:$id:$recordOwner:$category"
+            )
 
-    records += StoredRecord(
-      id,
-      recordOwner,
-      category,
-      content,
-      result.getString("created_at")
-    )
+            records += StoredRecord(
+              id,
+              recordOwner,
+              category,
+              content,
+              result.getString("created_at")
+            )
 
-    finally
-    result.close()
+        finally
+          result.close()
 
-    records.toList
+        records.toList
 
-    finally
-    statement.close()
-  }
+      finally
+        statement.close()
+    }
 
   def deleteRecord(id: String, owner: String): Boolean =
 
     validateUsername(owner)
 
-  withConnection { connection =>
+    withConnection { connection =>
 
-    val statement = connection.prepareStatement(
-      "DELETE FROM secure_records WHERE id = ? AND owner = ?"
-    )
+      val statement = connection.prepareStatement(
+        "DELETE FROM secure_records WHERE id = ? AND owner = ?"
+      )
 
-    try
-      statement.setString(1, id)
-    statement.setString(2, owner)
+      try
+        statement.setString(1, id)
+        statement.setString(2, owner)
 
-    statement.executeUpdate() > 0
-    finally
-    statement.close()
-  }
+        statement.executeUpdate() > 0
+      finally
+        statement.close()
+    }
 
   def databasePath: String =
     databaseFile.toAbsolutePath.toString
@@ -294,30 +294,30 @@ object DataManager:
                                ): A =
 
     if !initialized && !databaseFile.toFile.exists() then
-  throw new IllegalStateException(
-    "Database is not initialized."
-  )
+      throw new IllegalStateException(
+        "Database is not initialized."
+      )
 
-  Analysis.benchmark("DATABASE_OPERATION") {
+    Analysis.benchmark("DATABASE_OPERATION") {
 
-    val connection = DriverManager.getConnection(databaseUrl)
+      val connection = DriverManager.getConnection(databaseUrl)
 
-    try
-    val statement = connection.createStatement()
+      try
+        val statement = connection.createStatement()
 
-    try
-      statement.execute("PRAGMA foreign_keys=ON")
-    statement.execute("PRAGMA busy_timeout=5000")
-    finally
-    statement.close()
+        try
+          statement.execute("PRAGMA foreign_keys=ON")
+          statement.execute("PRAGMA busy_timeout=5000")
+        finally
+          statement.close()
 
-    operation(connection)
+        operation(connection)
 
-    catch
-    case NonFatal(ex) =>
-      DebT.error("Database operation failed.", ex)
-      throw ex
+      catch
+        case NonFatal(ex) =>
+          DebT.error("Database operation failed.", ex)
+          throw ex
 
-    finally
-    connection.close()
-  }
+      finally
+        connection.close()
+    }
